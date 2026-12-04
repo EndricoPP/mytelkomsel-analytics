@@ -80,7 +80,9 @@ export function AlurData() {
         const isi = localStorage.getItem(KUNCI);
         if (isi) setAturan({ ...ATURAN_AWAL, ...JSON.parse(isi) });
         const terakhir = localStorage.getItem(KUNCI_HASIL);
-        if (terakhir) setSimpanan(JSON.parse(terakhir));
+        // salinan hasil kosong yang terlanjur tersimpan diabaikan
+        const lama: Simpanan | null = terakhir ? JSON.parse(terakhir) : null;
+        if (lama?.profil.baris) setSimpanan(lama);
       })
       .catch(() => {});
   }, []);
@@ -120,7 +122,20 @@ export function AlurData() {
     };
     w.onerror = () => setGalat("Pemrosesan data berhenti. Kemungkinan memori browser tidak cukup, muat ulang halaman.");
     pekerja.current = w;
-    return () => w.terminate();
+    return () => {
+      w.terminate();
+      // Pindah menu hanya menyembunyikan halaman (state tetap ada), padahal data di worker ikut hilang.
+      setStatus(undefined);
+      setHasil(undefined);
+      setProfil(undefined);
+      setHalaman(undefined);
+      setBersih(undefined);
+      setDijalankan("");
+      setDiminta("");
+      setMenghitung(false);
+      setMenyiapkan(false);
+      setGalat("");
+    };
   }, []);
 
   useEffect(() => {
