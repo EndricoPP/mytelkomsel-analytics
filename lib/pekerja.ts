@@ -249,7 +249,8 @@ onmessage = ({ data }: MessageEvent<Perintah>) => {
     } else if (data.tipe === "contoh") {
       gantiContoh();
     } else if (data.tipe === "proses") {
-      prosesSemua(data.kunci);
+      // data yang belum lengkap tidak diproses, supaya tidak menghasilkan tabel kosong
+      if (lengkap) prosesSemua(data.kunci);
     } else if (data.tipe === "halaman") {
       kirimHalaman(data.nomor);
     } else if (data.tipe === "unduh") {
