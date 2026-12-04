@@ -49,6 +49,7 @@ export function Impor({ onPilih, onTotal }: Props) {
   const [metode, setMetode] = useState<"file" | "link">("file");
   const [aktif, setAktif] = useState<boolean>();
   const [bisaTulis, setBisaTulis] = useState(false);
+  const [bisaHapus, setBisaHapus] = useState(false);
   const [daftar, setDaftar] = useState<Pengambilan[]>([]);
   const [pilihan, setPilihan] = useState<number>();
   const [lama, setLama] = useState<DataLama>();
@@ -78,6 +79,7 @@ export function Impor({ onPilih, onTotal }: Props) {
         .then((isi) => {
           setAktif(isi.aktif);
           setBisaTulis(Boolean(isi.bisaTulis));
+          setBisaHapus(Boolean(isi.bisaHapus));
           setDaftar(isi.daftar ?? []);
         })
         .catch((e: Error) => {
@@ -372,7 +374,7 @@ export function Impor({ onPilih, onTotal }: Props) {
                 </span>
                 {bisaTulis && <button type="button" className={kecil} disabled={sibuk} onClick={() => isiForm(p)}>Tambah ulasan</button>}
                 <button type="button" className={kecil} disabled={sibuk} onClick={() => setPilihan(p.id)}>Lihat</button>
-                {bisaTulis && <button type="button" className={`${kecil} text-red-600`} disabled={sibuk} onClick={() => hapusData(p.id)}>Hapus</button>}
+                {bisaHapus && <button type="button" className={`${kecil} text-red-600`} disabled={sibuk} onClick={() => hapusData(p.id)}>Hapus</button>}
               </li>
             ))}
           </ul>
