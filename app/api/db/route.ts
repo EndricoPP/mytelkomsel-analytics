@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { connection } from "next/server";
-import { db } from "@/lib/server/db";
+import { db, dbPublik } from "@/lib/server/db";
 import { bacaLink, LinkSalah } from "@/lib/server/toko";
 import type { Pengambilan } from "@/lib/ulasan";
 
@@ -77,11 +77,13 @@ async function tanggalTerbaru(supabase: Db, id: number) {
 // Tanpa ?id: daftar data. Dengan ?id: isi data, 1000 baris setelah review_id "setelah".
 export async function GET(request: Request) {
   await connection();
-  const supabase = db();
-  if (!supabase) return Response.json({ aktif: false });
-  // Tolak permintaan lewat nama domain lain (DNS rebinding).
+  // Secret key hanya untuk localhost (menolak DNS rebinding). Selain itu baca saja dengan kunci publik.
   const host = request.headers.get("host")?.split(":")[0];
-  if (host !== "localhost" && host !== "127.0.0.1") return Response.json({ aktif: false });
+  const lokal = host === "localhost" || host === "127.0.0.1" ? db() : null;
+  const supabase = lokal ?? dbPublik();
+  if (!supabase) return Response.json({ aktif: false });
+  // Jawaban untuk pengunjung disimpan CDN, supaya kuota database tidak habis dibaca ulang.
+  const jawab = (isi: object) => Response.json(isi, lokal ? undefined : { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } });
 
   const param = new URL(request.url).searchParams;
   const id = Number(param.get("id"));
@@ -98,14 +100,14 @@ export async function GET(request: Request) {
         .order("tanggal_ulasan", { ascending: true })
         .order("review_id", { ascending: false })
         .range(Math.max(0, jumlah - awal - PER_LAYAR), jumlah - awal - 1);
-      return error ? gagalDb(error.message) : Response.json({ baris: data.reverse(), adaLagi: awal + PER_LAYAR < jumlah });
+      return error ? gagalDb(error.message) : jawab({ baris: data.reverse(), adaLagi: awal + PER_LAYAR < jumlah });
     }
     // minta satu baris lebih untuk tahu apakah masih ada halaman berikutnya
     const { data, error } = await query
       .order("tanggal_ulasan", { ascending: false })
       .order("review_id")
       .range(awal, awal + PER_LAYAR);
-    return error ? gagalDb(error.message) : Response.json({ baris: data.slice(0, PER_LAYAR), adaLagi: data.length > PER_LAYAR });
+    return error ? gagalDb(error.message) : jawab({ baris: data.slice(0, PER_LAYAR), adaLagi: data.length > PER_LAYAR });
   }
   if (id) {
     const { data, error } = await supabase
@@ -115,13 +117,13 @@ export async function GET(request: Request) {
       .gt("review_id", param.get("setelah") ?? "")
       .order("review_id")
       .limit(PER_HALAMAN);
-    return error ? gagalDb(error.message) : Response.json({ baris: data });
+    return error ? gagalDb(error.message) : jawab({ baris: data });
   }
 
   const { data, error } = await supabase.from("pengambilan").select(KOLOM_DATA).order("diperbarui", { ascending: false });
   if (error) return gagalDb(error.message);
   const daftar: Pengambilan[] = data.map(({ jumlah, ...p }) => ({ ...p, tersimpan: jumlah }));
-  return Response.json({ aktif: true, daftar });
+  return jawab({ aktif: true, bisaTulis: Boolean(lokal), daftar });
 }
 
 // { link, id?, terbaru? }: ambil satu potongan dari toko, posisinya disimpan di database. { berkas, baris }: simpan isi file.

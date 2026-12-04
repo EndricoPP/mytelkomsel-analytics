@@ -48,6 +48,7 @@ type Props = { onPilih: (id: number | undefined, versi: number, sibuk: boolean) 
 export function Impor({ onPilih, onTotal }: Props) {
   const [metode, setMetode] = useState<"file" | "link">("file");
   const [aktif, setAktif] = useState<boolean>();
+  const [bisaTulis, setBisaTulis] = useState(false);
   const [daftar, setDaftar] = useState<Pengambilan[]>([]);
   const [pilihan, setPilihan] = useState<number>();
   const [lama, setLama] = useState<DataLama>();
@@ -76,6 +77,7 @@ export function Impor({ onPilih, onTotal }: Props) {
       panggil("/api/db")
         .then((isi) => {
           setAktif(isi.aktif);
+          setBisaTulis(Boolean(isi.bisaTulis));
           setDaftar(isi.daftar ?? []);
         })
         .catch((e: Error) => {
@@ -245,111 +247,117 @@ export function Impor({ onPilih, onTotal }: Props) {
       {aktif === undefined && <p className="text-sm text-neutral-500">Memeriksa database...</p>}
       {aktif === false && (
         <p className="rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
-          Database belum aktif di sini. Isi <code>SUPABASE_SECRET_KEY</code> di <code>.env.local</code>, jalankan ulang <code>npm run dev</code>, lalu buka lewat localhost.
+          Database belum tersambung di sini.
         </p>
       )}
 
       {aktif && (
         <>
-          <div className="inline-flex rounded-lg border border-neutral-200 p-1 text-sm">
-            {([["file", "Import"], ["link", "Link"]] as const).map(([id, nama]) => (
-              <button key={id} type="button" onClick={() => setMetode(id)} aria-pressed={metode === id} className="cursor-pointer rounded-md px-3 py-1.5 text-neutral-600 aria-pressed:bg-neutral-800 aria-pressed:text-white">
-                {nama}
-              </button>
-            ))}
-          </div>
+          {!bisaTulis && <p className="text-sm text-neutral-500">Mode baca. Menambah dan menghapus data hanya bisa dari komputer peneliti.</p>}
 
-          {metode === "file" ? (
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDiseret(true);
-              }}
-              onDragLeave={() => setDiseret(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDiseret(false);
-                pilihFile(e.dataTransfer.files[0]);
-              }}
-              className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center text-sm focus-within:border-neutral-800 hover:border-neutral-500 ${diseret ? "border-green-600 bg-green-50" : "border-neutral-300"}`}
-            >
-              <UploadCloud className="size-8 text-neutral-400" />
-              <span className="font-medium">Seret file ke sini</span>
-              <span className="text-neutral-500">CSV atau XLSX dengan kolom ulasan</span>
-              <span className={`${tombol} mt-1`}>Pilih file</span>
-              <input
-                type="file"
-                accept=".csv,.xlsx"
-                className="sr-only"
-                disabled={sibuk}
-                onChange={(e) => {
-                  pilihFile(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          ) : (
-            <form
-              action={() => ambilLink(link.trim(), ada?.id ?? 0, terbaru, semua ? Infinity : Number(jumlah) || 1000)}
-              className="flex flex-wrap items-end gap-3"
-            >
-              <label className="min-w-64 flex-1 text-sm">
-                Link Google Play atau App Store
-                <input ref={kolomLink} type="url" required value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=com.telkomsel.telkomselcm" className={`${isian} mt-1 w-full`} />
-              </label>
-              <label className="text-sm">
-                Simpan ke
-                <select value={ada?.id ?? 0} onChange={(e) => setTujuan(Number(e.target.value))} className={`${isian} mt-1 block max-w-64`}>
-                  <option value={0}>Data baru</option>
-                  {daftar.map((d) => <option key={d.id} value={d.id}>{namaData(d.link).nama}</option>)}
-                </select>
-              </label>
-              {Boolean(ada?.tersimpan) && (
-                <label className="text-sm">
-                  Yang diambil
-                  <select value={terbaru ? "terbaru" : "lama"} disabled={!bisaLama || Boolean(ada?.batas)} onChange={(e) => setArah(e.target.value as "terbaru" | "lama")} className={`${isian} mt-1 block disabled:bg-neutral-100`}>
-                    <option value="terbaru">Ulasan terbaru</option>
-                    <option value="lama">Lanjutan ulasan lama</option>
-                  </select>
+          {bisaTulis && (
+            <>
+              <div className="inline-flex rounded-lg border border-neutral-200 p-1 text-sm">
+                {([["file", "Import"], ["link", "Link"]] as const).map(([id, nama]) => (
+                  <button key={id} type="button" onClick={() => setMetode(id)} aria-pressed={metode === id} className="cursor-pointer rounded-md px-3 py-1.5 text-neutral-600 aria-pressed:bg-neutral-800 aria-pressed:text-white">
+                    {nama}
+                  </button>
+                ))}
+              </div>
+
+              {metode === "file" ? (
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDiseret(true);
+                  }}
+                  onDragLeave={() => setDiseret(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDiseret(false);
+                    pilihFile(e.dataTransfer.files[0]);
+                  }}
+                  className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center text-sm focus-within:border-neutral-800 hover:border-neutral-500 ${diseret ? "border-green-600 bg-green-50" : "border-neutral-300"}`}
+                >
+                  <UploadCloud className="size-8 text-neutral-400" />
+                  <span className="font-medium">Seret file ke sini</span>
+                  <span className="text-neutral-500">CSV atau XLSX dengan kolom ulasan</span>
+                  <span className={`${tombol} mt-1`}>Pilih file</span>
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx"
+                    className="sr-only"
+                    disabled={sibuk}
+                    onChange={(e) => {
+                      pilihFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
                 </label>
-              )}
-              {!terbaru && (
-                <>
+              ) : (
+                <form
+                  action={() => ambilLink(link.trim(), ada?.id ?? 0, terbaru, semua ? Infinity : Number(jumlah) || 1000)}
+                  className="flex flex-wrap items-end gap-3"
+                >
+                  <label className="min-w-64 flex-1 text-sm">
+                    Link Google Play atau App Store
+                    <input ref={kolomLink} type="url" required value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=com.telkomsel.telkomselcm" className={`${isian} mt-1 w-full`} />
+                  </label>
                   <label className="text-sm">
-                    Jumlah ulasan baru
-                    <input type="number" min={1} value={jumlah} onChange={(e) => setJumlah(e.target.value)} disabled={semua} className={`${isian} mt-1 block w-36 disabled:bg-neutral-100`} />
+                    Simpan ke
+                    <select value={ada?.id ?? 0} onChange={(e) => setTujuan(Number(e.target.value))} className={`${isian} mt-1 block max-w-64`}>
+                      <option value={0}>Data baru</option>
+                      {daftar.map((d) => <option key={d.id} value={d.id}>{namaData(d.link).nama}</option>)}
+                    </select>
                   </label>
-                  <label className="flex items-center gap-2 py-2 text-sm">
-                    <input type="checkbox" checked={semua} onChange={(e) => setSemua(e.target.checked)} /> Semua
-                  </label>
-                </>
+                  {Boolean(ada?.tersimpan) && (
+                    <label className="text-sm">
+                      Yang diambil
+                      <select value={terbaru ? "terbaru" : "lama"} disabled={!bisaLama || Boolean(ada?.batas)} onChange={(e) => setArah(e.target.value as "terbaru" | "lama")} className={`${isian} mt-1 block disabled:bg-neutral-100`}>
+                        <option value="terbaru">Ulasan terbaru</option>
+                        <option value="lama">Lanjutan ulasan lama</option>
+                      </select>
+                    </label>
+                  )}
+                  {!terbaru && (
+                    <>
+                      <label className="text-sm">
+                        Jumlah ulasan baru
+                        <input type="number" min={1} value={jumlah} onChange={(e) => setJumlah(e.target.value)} disabled={semua} className={`${isian} mt-1 block w-36 disabled:bg-neutral-100`} />
+                      </label>
+                      <label className="flex items-center gap-2 py-2 text-sm">
+                        <input type="checkbox" checked={semua} onChange={(e) => setSemua(e.target.checked)} /> Semua
+                      </label>
+                    </>
+                  )}
+                  <button className={tombol} disabled={sibuk}>Ambil ulasan</button>
+                  {ada && (
+                    <p className="w-full rounded-lg bg-neutral-100 p-3 text-sm text-neutral-700">
+                      Sekarang <b>{angka(ada.tersimpan)}</b> ulasan di database{ada.total ? ` dari ±${angka(ada.total)} di toko` : ""}.{" "}
+                      {terbaru
+                        ? "Hanya ulasan yang lebih baru dari data ini yang diambil, tanpa memeriksa ulang yang lama."
+                        : "Dilanjutkan dari posisi terakhir."}
+                    </p>
+                  )}
+                </form>
               )}
-              <button className={tombol} disabled={sibuk}>Ambil ulasan</button>
-              {ada && (
-                <p className="w-full rounded-lg bg-neutral-100 p-3 text-sm text-neutral-700">
-                  Sekarang <b>{angka(ada.tersimpan)}</b> ulasan di database{ada.total ? ` dari ±${angka(ada.total)} di toko` : ""}.{" "}
-                  {terbaru
-                    ? "Hanya ulasan yang lebih baru dari data ini yang diambil, tanpa memeriksa ulang yang lama."
-                    : "Dilanjutkan dari posisi terakhir."}
+
+              {sibuk && (
+                <p role="status" className="flex items-center gap-2 text-sm font-medium">
+                  <LoaderCircle className="size-4 animate-spin" /> {kegiatan}...
                 </p>
               )}
-            </form>
-          )}
+              {progres && <BarProgres {...progres} />}
+              {sibuk && <button type="button" className={kecil} onClick={() => berhenti.current?.abort()}>Berhenti</button>}
+              <p role="status" className="text-sm text-red-600">{pesan}</p>
 
-          {sibuk && (
-            <p role="status" className="flex items-center gap-2 text-sm font-medium">
-              <LoaderCircle className="size-4 animate-spin" /> {kegiatan}...
-            </p>
-          )}
-          {progres && <BarProgres {...progres} />}
-          {sibuk && <button type="button" className={kecil} onClick={() => berhenti.current?.abort()}>Berhenti</button>}
-          <p role="status" className="text-sm text-red-600">{pesan}</p>
-
-          {lama && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              <span>Ada {angka(lama.data.length)} ulasan lama di browser yang belum masuk database.</span>
-              <button type="button" className={`${kecil} bg-white`} disabled={sibuk} onClick={() => pindahkanLama(lama)}>Pindahkan ke database</button>
-            </div>
+              {lama && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  <span>Ada {angka(lama.data.length)} ulasan lama di browser yang belum masuk database.</span>
+                  <button type="button" className={`${kecil} bg-white`} disabled={sibuk} onClick={() => pindahkanLama(lama)}>Pindahkan ke database</button>
+                </div>
+              )}
+            </>
           )}
 
           <ul className="grid gap-2 lg:grid-cols-2">
@@ -362,9 +370,9 @@ export function Impor({ onPilih, onTotal }: Props) {
                     {angka(p.tersimpan)} ulasan di database{p.total ? ` · toko: ±${angka(p.total)}` : ""}
                   </span>
                 </span>
-                <button type="button" className={kecil} disabled={sibuk} onClick={() => isiForm(p)}>Tambah ulasan</button>
+                {bisaTulis && <button type="button" className={kecil} disabled={sibuk} onClick={() => isiForm(p)}>Tambah ulasan</button>}
                 <button type="button" className={kecil} disabled={sibuk} onClick={() => setPilihan(p.id)}>Lihat</button>
-                <button type="button" className={`${kecil} text-red-600`} disabled={sibuk} onClick={() => hapusData(p.id)}>Hapus</button>
+                {bisaTulis && <button type="button" className={`${kecil} text-red-600`} disabled={sibuk} onClick={() => hapusData(p.id)}>Hapus</button>}
               </li>
             ))}
           </ul>
