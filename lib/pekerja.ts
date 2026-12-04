@@ -214,7 +214,7 @@ async function muat(asal: string, signal: AbortSignal) {
   let bisaSimpan = true;
   while (!lengkap) {
     const setelah = String(baris.at(-1)?.review_id ?? "");
-    const isi = await ambil(`${asal}/api/db?id=${id}&setelah=${encodeURIComponent(setelah)}`, signal);
+    const isi = await ambil(`${asal}/api/db?id=${id}&v=${versi}&setelah=${encodeURIComponent(setelah)}`, signal);
     signal.throwIfAborted();
     for (const b of isi) baris.push(b);
     lengkap = isi.length < PER_PERMINTAAN;

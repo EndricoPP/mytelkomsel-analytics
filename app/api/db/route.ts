@@ -8,6 +8,12 @@ const PER_HALAMAN = 1000;
 const PER_LAYAR = 25;
 const KOLOM = "review_id, tanggal_ulasan, rating, ulasan, versi_aplikasi";
 
+// Menghapus data hanya boleh dari komputer sendiri.
+function dariLokal(request: Request) {
+  const host = request.headers.get("host")?.split(":")[0];
+  return !process.env.VERCEL && (host === "localhost" || host === "127.0.0.1");
+}
+
 const galat = (pesan: string, status = 400) => Response.json({ pesan }, { status });
 const gagalDb = (pesan: string) => galat(`Database: ${pesan}`, 500);
 
@@ -77,9 +83,8 @@ async function tanggalTerbaru(supabase: Db, id: number) {
 // Tanpa ?id: daftar data. Dengan ?id: isi data, 1000 baris setelah review_id "setelah".
 export async function GET(request: Request) {
   await connection();
-  // Secret key hanya untuk localhost (menolak DNS rebinding). Selain itu baca saja dengan kunci publik.
-  const host = request.headers.get("host")?.split(":")[0];
-  const lokal = host === "localhost" || host === "127.0.0.1" ? db() : null;
+  // Di komputer sendiri dibaca dengan secret key tanpa cache. Pengunjung membaca dengan kunci publik.
+  const lokal = dariLokal(request) ? db() : null;
   const supabase = lokal ?? dbPublik();
   if (!supabase) return Response.json({ aktif: false });
   // Jawaban untuk pengunjung disimpan CDN, supaya kuota database tidak habis dibaca ulang.
@@ -123,7 +128,8 @@ export async function GET(request: Request) {
   const { data, error } = await supabase.from("pengambilan").select(KOLOM_DATA).order("diperbarui", { ascending: false });
   if (error) return gagalDb(error.message);
   const daftar: Pengambilan[] = data.map(({ jumlah, ...p }) => ({ ...p, tersimpan: jumlah }));
-  return jawab({ aktif: true, bisaTulis: Boolean(lokal), daftar });
+  // daftar tidak di-cache, supaya data yang baru ditambahkan langsung terlihat
+  return Response.json({ aktif: true, bisaTulis: Boolean(db()), bisaHapus: Boolean(lokal), daftar });
 }
 
 // { link, id?, terbaru? }: ambil satu potongan dari toko, posisinya disimpan di database. { berkas, baris }: simpan isi file.
@@ -184,7 +190,7 @@ export async function POST(request: Request) {
 // Hapus satu data beserta isinya (bertahap).
 export async function DELETE(request: Request) {
   const supabase = db();
-  if (!supabase || !asalSah(request)) return galat("Penyimpanan database tidak aktif di sini.", 403);
+  if (!supabase || !dariLokal(request) || !asalSah(request)) return galat("Hapus data hanya bisa dari komputer peneliti.", 403);
   const body = await request.json().catch(() => null);
   const id = Number(body?.id);
   if (!id) return galat("id tidak valid");

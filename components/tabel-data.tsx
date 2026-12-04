@@ -10,8 +10,8 @@ const angka = (n: number) => n.toLocaleString("id-ID");
 
 type Halaman = { baris: Ulasan[]; adaLagi: boolean };
 
-async function ambil(id: number, halaman: number, cari: string): Promise<Halaman> {
-  const res = await fetch(`/api/db?${new URLSearchParams({ id: String(id), halaman: String(halaman), cari })}`);
+async function ambil(id: number, halaman: number, cari: string, versi: number): Promise<Halaman> {
+  const res = await fetch(`/api/db?${new URLSearchParams({ id: String(id), halaman: String(halaman), cari, v: String(versi) })}`);
   const isi = await res.json();
   if (!res.ok) throw new Error(isi.pesan);
   return isi;
@@ -34,7 +34,7 @@ export function TabelData({ id, total }: { id: number; total: number }) {
     const simpanan = cache.current;
     const minta = async (n: number) => {
       const k = `${n}|${cari}`;
-      const ada = simpanan.get(k) ?? (await ambil(id, n, cari));
+      const ada = simpanan.get(k) ?? (await ambil(id, n, cari, total));
       simpanan.set(k, ada);
       return ada;
     };
@@ -50,7 +50,7 @@ export function TabelData({ id, total }: { id: number; total: number }) {
     return () => {
       batal = true;
     };
-  }, [id, halaman, cari]);
+  }, [id, halaman, cari, total]);
 
   const jumlahHalaman = Math.max(1, Math.ceil(total / PER_LAYAR));
 
