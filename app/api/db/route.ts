@@ -11,18 +11,6 @@ const KOLOM = "review_id, tanggal_ulasan, rating, ulasan, versi_aplikasi";
 const galat = (pesan: string, status = 400) => Response.json({ pesan }, { status });
 const gagalDb = (pesan: string) => galat(`Database: ${pesan}`, 500);
 
-async function cariPindahan(supabase: Db, kunci: string) {
-  const { data, error } = await supabase.from("pengambilan").select("link").like("link", "browser:%");
-  if (error) throw new Error(error.message);
-  return data.map((d) => String(d.link)).find((link) => {
-    try {
-      return bacaLink(link.slice("browser:".length)).kunci === kunci;
-    } catch {
-      return false;
-    }
-  });
-}
-
 // Tolak permintaan yang datang dari situs lain ke server lokal.
 function asalSah(request: Request) {
   const asal = request.headers.get("origin");
@@ -47,20 +35,43 @@ function rapikan(b: Record<string, unknown>, id: number) {
   return { pengambilan_id: id, review_id, ...isi };
 }
 
-async function induk(supabase: Db, link: string, total?: number | null) {
+async function induk(supabase: Db, link: string) {
   const { data, error } = await supabase
     .from("pengambilan")
-    .upsert({ link, diperbarui: new Date().toISOString(), ...(total ? { total } : {}) }, { onConflict: "link" })
-    .select("id, total")
+    .upsert({ link, diperbarui: new Date().toISOString() }, { onConflict: "link" })
+    .select("id")
     .single();
   if (error) throw new Error(error.message);
-  return data as { id: number; total: number | null };
+  return data as { id: number };
 }
 
-async function hitung(supabase: Db, id: number) {
-  const { count, error } = await supabase.from("ulasan").select("*", { count: "estimated", head: true }).eq("pengambilan_id", id);
+const KOLOM_DATA = "id, link, sumber, token, total, batas, jumlah";
+type Data = { id: number; link: string; sumber: string | null; token: string | null; total: number | null; batas: string | null; token_baru: string | null; jumlah: number };
+
+async function baca(supabase: Db, id: number) {
+  const { data, error } = await supabase.from("pengambilan").select(`${KOLOM_DATA}, token_baru`).eq("id", id).single();
   if (error) throw new Error(error.message);
-  return count ?? 0;
+  return data as Data;
+}
+
+// Data tujuan: yang dipilih, kalau tidak ada dicari dari link aplikasinya, kalau belum ada dibuat.
+async function tujuan(supabase: Db, id: number, kunci: string) {
+  if (id) return baca(supabase, id);
+  const { data, error } = await supabase.from("pengambilan").select("id").eq("sumber", kunci).limit(1);
+  if (error) throw new Error(error.message);
+  return baca(supabase, data[0]?.id ?? (await induk(supabase, kunci)).id);
+}
+
+async function tanggalTerbaru(supabase: Db, id: number) {
+  const { data, error } = await supabase
+    .from("ulasan")
+    .select("tanggal_ulasan")
+    .eq("pengambilan_id", id)
+    .not("tanggal_ulasan", "is", null)
+    .order("tanggal_ulasan", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data[0]?.tanggal_ulasan as string | undefined) ?? null;
 }
 
 // Tanpa ?id: daftar data. Dengan ?id: isi data, 1000 baris setelah review_id "setelah".
@@ -80,6 +91,15 @@ export async function GET(request: Request) {
     let query = supabase.from("ulasan").select(KOLOM).eq("pengambilan_id", id);
     const cari = param.get("cari")?.replace(/[%_\\]/g, "\\$&");
     if (cari) query = query.ilike("ulasan", `%${cari}%`);
+    // Halaman di paruh akhir dibaca dari ujung belakang, karena melompati ratusan ribu baris kehabisan waktu.
+    const jumlah = cari ? 0 : (await baca(supabase, id)).jumlah;
+    if (awal > jumlah / 2 && awal < jumlah) {
+      const { data, error } = await query
+        .order("tanggal_ulasan", { ascending: true })
+        .order("review_id", { ascending: false })
+        .range(Math.max(0, jumlah - awal - PER_LAYAR), jumlah - awal - 1);
+      return error ? gagalDb(error.message) : Response.json({ baris: data.reverse(), adaLagi: awal + PER_LAYAR < jumlah });
+    }
     // minta satu baris lebih untuk tahu apakah masih ada halaman berikutnya
     const { data, error } = await query
       .order("tanggal_ulasan", { ascending: false })
@@ -98,17 +118,13 @@ export async function GET(request: Request) {
     return error ? gagalDb(error.message) : Response.json({ baris: data });
   }
 
-  const { data, error } = await supabase.from("pengambilan").select("id, link, token, total").order("diperbarui", { ascending: false });
+  const { data, error } = await supabase.from("pengambilan").select(KOLOM_DATA).order("diperbarui", { ascending: false });
   if (error) return gagalDb(error.message);
-  try {
-    const daftar: Pengambilan[] = await Promise.all(data.map(async (p) => ({ ...p, tersimpan: await hitung(supabase, p.id) })));
-    return Response.json({ aktif: true, daftar });
-  } catch (e) {
-    return gagalDb((e as Error).message);
-  }
+  const daftar: Pengambilan[] = data.map(({ jumlah, ...p }) => ({ ...p, tersimpan: jumlah }));
+  return Response.json({ aktif: true, daftar });
 }
 
-// { link, token }: ambil satu potongan dari toko. { berkas, baris }: simpan isi file.
+// { link, id?, terbaru? }: ambil satu potongan dari toko, posisinya disimpan di database. { berkas, baris }: simpan isi file.
 export async function POST(request: Request) {
   const supabase = db();
   if (!supabase || !asalSah(request)) return galat("Penyimpanan database tidak aktif di sini.", 403);
@@ -125,23 +141,38 @@ export async function POST(request: Request) {
     }
 
     const toko = bacaLink(String(body?.link).replace(/^browser:/, ""));
-    const potongan = await toko.ambil(typeof body?.token === "string" ? body.token : null);
-    // Data pindahan dari browser untuk aplikasi yang sama dilanjutkan, bukan dibuat baru.
-    const pindahan = await cariPindahan(supabase, toko.kunci);
-    const { id, total } = await induk(supabase, pindahan ?? toko.kunci, potongan.total);
+    const data = await tujuan(supabase, Number(body?.id) || 0, toko.kunci);
+    const { id } = data;
+    if (data.sumber && data.sumber !== toko.kunci) return galat("Link ini aplikasinya berbeda dengan data tujuan.");
+
+    // Ulasan terbaru: ambil dari yang paling baru, berhenti begitu sampai di data yang sudah ada.
+    const batas = body?.terbaru ? (data.batas ?? (await tanggalTerbaru(supabase, id))) : null;
+    const potongan = await toko.ambil(batas ? data.token_baru : data.token);
+    const sampai = batas ? Date.parse(batas) : null;
+    const baru = sampai === null ? potongan.ulasan : potongan.ulasan.filter((u) => Date.parse(u.tanggal_ulasan) >= sampai);
+    const selesai = !potongan.token || baru.length < potongan.ulasan.length;
 
     const isi = await supabase.from("ulasan").upsert(
       // Data pindahan tidak punya ID toko, jadi dicocokkan lewat ID dari isi.
-      potongan.ulasan.map((u) => (pindahan ? rapikan({ ...u, review_id: "" }, id) : { ...u, pengambilan_id: id, tanggal_ulasan: u.tanggal_ulasan || null })),
+      baru.map((u) => (data.link.startsWith("browser:") ? rapikan({ ...u, review_id: "" }, id) : { ...u, pengambilan_id: id, tanggal_ulasan: u.tanggal_ulasan || null })),
       { onConflict: "pengambilan_id,review_id", ignoreDuplicates: true },
     );
     if (isi.error) return gagalDb(isi.error.message);
 
     // Posisi dicatat setelah ulasannya benar-benar tersimpan.
-    const posisi = await supabase.from("pengambilan").update({ token: potongan.token }).eq("id", id);
+    const posisi = await supabase
+      .from("pengambilan")
+      .update({
+        sumber: toko.kunci,
+        diperbarui: new Date().toISOString(),
+        ...(potongan.total ? { total: potongan.total } : {}),
+        ...(batas ? { batas: selesai ? null : batas, token_baru: selesai ? null : potongan.token } : { token: potongan.token }),
+      })
+      .eq("id", id);
     if (posisi.error) return gagalDb(posisi.error.message);
 
-    return Response.json({ id, token: potongan.token, total, diperiksa: potongan.ulasan.length, tersimpan: await hitung(supabase, id) });
+    const { jumlah, total } = await baca(supabase, id);
+    return Response.json({ id, selesai, total, diperiksa: potongan.ulasan.length, tersimpan: jumlah });
   } catch (e) {
     if (e instanceof LinkSalah) return galat(e.message);
     return galat(`Gagal menyimpan ulasan. ${(e as Error).message}`, 502);

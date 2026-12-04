@@ -77,21 +77,20 @@ export function TabelData({ id, total }: { id: number; total: number }) {
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="text-neutral-500">
-            <tr>{["Tanggal", "Rating", "Ulasan", "Versi"].map((k) => <th key={k} className="py-2 pr-4 font-medium">{k}</th>)}</tr>
+            <tr>{["Tanggal", "Rating", "Ulasan"].map((k) => <th key={k} className="py-2 pr-4 font-medium">{k}</th>)}</tr>
           </thead>
           <tbody className={memuat ? "opacity-40" : undefined}>
             {!hasil && memuat &&
               Array.from({ length: 8 }, (_, i) => (
                 <tr key={i} className="border-t border-neutral-100">
-                  <td colSpan={4} className="py-2"><div className="h-4 animate-pulse rounded bg-neutral-100" /></td>
+                  <td colSpan={3} className="py-2"><div className="h-4 animate-pulse rounded bg-neutral-100" /></td>
                 </tr>
               ))}
             {hasil?.baris.map((u) => (
               <tr key={u.review_id} className="border-t border-neutral-100 align-top">
-                <td className="py-2 pr-4 whitespace-nowrap">{u.tanggal_ulasan?.slice(0, 10)}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">{u.tanggal_ulasan?.slice(0, 10).split("-").reverse().join("/")}</td>
                 <td className="py-2 pr-4">{u.rating}</td>
                 <td className="max-w-xl py-2 pr-4 break-words">{u.ulasan}</td>
-                <td className="py-2 pr-4">{u.versi_aplikasi}</td>
               </tr>
             ))}
           </tbody>
@@ -101,12 +100,14 @@ export function TabelData({ id, total }: { id: number; total: number }) {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
         <span>
           Halaman {angka(halaman + 1)}
-          {cari ? ` · hasil cari "${cari}"` : ` dari ±${angka(jumlahHalaman)} · ±${angka(total)} baris`}
+          {cari ? ` · hasil cari "${cari}"` : ` dari ${angka(jumlahHalaman)} · ${angka(total)} baris`}
         </span>
         <span className="flex gap-2">
           <button type="button" className={kecil} disabled={halaman === 0} onClick={() => { setHalaman(0); setGalat(""); }}>Awal</button>
           <button type="button" className={kecil} disabled={halaman === 0} onClick={() => { setHalaman(halaman - 1); setGalat(""); }}>Sebelumnya</button>
           <button type="button" className={kecil} disabled={memuat || !hasil?.adaLagi} onClick={() => setHalaman(halaman + 1)}>Berikutnya</button>
+          {/* saat mencari, jumlah halaman tidak diketahui */}
+          <button type="button" className={kecil} disabled={!!cari || halaman + 1 >= jumlahHalaman} onClick={() => { setHalaman(jumlahHalaman - 1); setGalat(""); }}>Akhir</button>
         </span>
       </div>
     </div>

@@ -23,3 +23,17 @@ function jalankan<T>(mode: IDBTransactionMode, aksi: (s: IDBObjectStore) => IDBR
 
 export const ambilImpor = () => jalankan<Impor | undefined>("readonly", (s) => s.get("terakhir"));
 export const hapusImpor = () => jalankan("readwrite", (s) => s.delete("terakhir"));
+
+// Salinan data untuk cleansing, dipecah per potongan supaya tidak diambil ulang dari database.
+// baris hanya ada di salinan format lama.
+export type Cache = { tersimpan: number; potongan?: number; lengkap: boolean; baris?: Record<string, unknown>[] };
+
+export const ambilCache = (id: number) => jalankan<Cache | undefined>("readonly", (s) => s.get(`cache-${id}`));
+export const simpanCache = (id: number, isi: Cache) => jalankan("readwrite", (s) => s.put(isi, `cache-${id}`));
+export const ambilPotongan = (id: number, n: number) => jalankan<Record<string, unknown>[] | undefined>("readonly", (s) => s.get(`cache-${id}-${n}`));
+export const simpanPotongan = (id: number, n: number, baris: Record<string, unknown>[]) => jalankan("readwrite", (s) => s.put(baris, `cache-${id}-${n}`));
+
+export async function hapusCache(id: number) {
+  await jalankan("readwrite", (s) => s.delete(`cache-${id}`));
+  await jalankan("readwrite", (s) => s.delete(IDBKeyRange.bound(`cache-${id}-`, `cache-${id}-~`)));
+}

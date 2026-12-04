@@ -7,7 +7,7 @@ import { readSheet } from "read-excel-file/browser";
 import { BarProgres, type Progres } from "@/components/progres";
 import { TabelData } from "@/components/tabel-data";
 import type { Baris } from "@/lib/bersihkan";
-import { ambilImpor, hapusImpor, type Impor as DataLama } from "@/lib/simpanan";
+import { ambilImpor, hapusCache, hapusImpor, type Impor as DataLama } from "@/lib/simpanan";
 import type { Pengambilan } from "@/lib/ulasan";
 
 const tombol = "cursor-pointer rounded-lg bg-neutral-800 px-4 py-2 text-sm text-white disabled:cursor-wait disabled:opacity-50";
@@ -15,20 +15,7 @@ const kecil = "cursor-pointer rounded-md border border-neutral-300 px-2.5 py-1 t
 const isian = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm";
 const angka = (n: number) => n.toLocaleString("id-ID");
 
-// Lebih dari ini, tab browser terasa berat saat cleansing.
-const MAKS_TAMPIL = 200_000;
 const PER_KIRIM = 1000;
-
-// Cegah sel dibaca sebagai rumus saat CSV dibuka di Excel.
-const aman = (v: unknown) => (typeof v === "string" && /^[=+\-@]/.test(v) ? `'${v}` : v);
-
-export function unduh(data: Baris[], nama = "ulasan.csv") {
-  const csv = Papa.unparse(data.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, aman(v)]))));
-  const href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-  Object.assign(document.createElement("a"), { href, download: nama }).click();
-  URL.revokeObjectURL(href);
-}
-
 async function panggil(url: string, method = "GET", body?: object, signal?: AbortSignal) {
   for (let coba = 1; ; coba++) {
     try {
@@ -56,12 +43,13 @@ function namaData(link: string) {
   return { jenis, nama: aplikasi ?? isi };
 }
 
-export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; onTotal: (total: number) => void }) {
+type Props = { onPilih: (id: number | undefined, versi: number, sibuk: boolean) => void; onTotal: (total: number) => void };
+
+export function Impor({ onPilih, onTotal }: Props) {
   const [metode, setMetode] = useState<"file" | "link">("file");
   const [aktif, setAktif] = useState<boolean>();
   const [daftar, setDaftar] = useState<Pengambilan[]>([]);
   const [pilihan, setPilihan] = useState<number>();
-  const [data, setData] = useState<Baris[]>([]);
   const [lama, setLama] = useState<DataLama>();
   const [progres, setProgres] = useState<Progres>();
   const [kegiatan, setKegiatan] = useState("");
@@ -69,9 +57,18 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
   const [pesan, setPesan] = useState("");
   const [diseret, setDiseret] = useState(false);
   const [semua, setSemua] = useState(false);
+  const [link, setLink] = useState("");
+  const [jumlah, setJumlah] = useState("1000");
+  const [tujuan, setTujuan] = useState<number>();
+  const [arah, setArah] = useState<"terbaru" | "lama">("terbaru");
+  const kolomLink = useRef<HTMLInputElement>(null);
   const berhenti = useRef<AbortController>(null);
 
-  useEffect(() => onData(data), [data, onData]);
+  // Tanpa pilihan, data pertama langsung dibuka.
+  const terpilih = daftar.find((d) => d.id === pilihan) ?? daftar[0];
+  const idAktif = terpilih?.id;
+  const versi = terpilih?.tersimpan ?? 0;
+  useEffect(() => onPilih(idAktif, versi, sibuk), [idAktif, versi, sibuk, onPilih]);
   useEffect(() => onTotal(daftar.reduce((s, d) => s + d.tersimpan, 0)), [daftar, onTotal]);
 
   const muatDaftar = useCallback(
@@ -122,21 +119,6 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
     return id;
   }
 
-  async function muatBaris(id: number, signal: AbortSignal) {
-    let semuaBaris: Baris[] = [];
-    let setelah = "";
-    const total = Math.min(daftar.find((d) => d.id === id)?.tersimpan || MAKS_TAMPIL, MAKS_TAMPIL);
-    const mulai = Date.now();
-    for (;;) {
-      const { baris } = await panggil(`/api/db?id=${id}&setelah=${encodeURIComponent(setelah)}`, "GET", undefined, signal);
-      semuaBaris = semuaBaris.concat(baris);
-      if (baris.length < PER_KIRIM || semuaBaris.length >= MAKS_TAMPIL) break;
-      setelah = String(baris.at(-1).review_id);
-      setProgres({ terambil: semuaBaris.length, sasaran: Math.max(total, semuaBaris.length), sisaDetik: sisaWaktu(semuaBaris.length, total, mulai) });
-    }
-    setData(semuaBaris);
-  }
-
   function pilihFile(file?: File) {
     if (!file || sibuk) return;
     const berkas = `file:${file.name}`;
@@ -185,27 +167,27 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
         throw new Error("Format harus .csv atau .xlsx");
       }
       if (!id) throw new Error("File tidak berisi data.");
-      buka(id);
+      setPilihan(id);
     });
   }
 
-  // sudahAda dan tokenAwal diisi saat melanjutkan
-  function ambilLink(link: string, target: number, tokenAwal: string | null = null, sudahAda = 0) {
+  // Posisi lanjutan disimpan di database, jadi di sini cukup meminta potongan berikutnya.
+  function ambilLink(link: string, tujuan: number, terbaru: boolean, tambah: number) {
     kerjakan("Mengambil ulasan dan menyimpannya ke database", async (signal) => {
-      let token = tokenAwal;
-      let id = 0;
+      let id = tujuan;
+      const sudah = daftar.find((d) => d.id === id)?.tersimpan ?? 0;
       const mulai = Date.now();
-      let diperiksa = 0;
-      do {
-        const isi = await panggil("/api/db", "POST", { link, token }, signal);
-        ({ token, id } = isi);
-        diperiksa += isi.diperiksa;
-        setKegiatan(`Sudah memeriksa ${angka(diperiksa)} ulasan, ${angka(Math.max(0, isi.tersimpan - sudahAda))} baru (yang sudah ada dilewati)`);
-        const sasaran = Math.max(Math.min(target, isi.total ?? target), isi.tersimpan);
-        setProgres({ terambil: isi.tersimpan, sasaran, sisaDetik: sisaWaktu(isi.tersimpan - sudahAda, sasaran - sudahAda, mulai) });
-        if (isi.tersimpan >= target) break;
-      } while (token);
-      buka(id);
+      for (;;) {
+        const isi = await panggil("/api/db", "POST", { link, id, terbaru }, signal);
+        id = isi.id;
+        const baru = Math.max(0, isi.tersimpan - sudah);
+        setKegiatan(`Sudah memeriksa ${angka(isi.diperiksa)} ulasan terakhir, total ${angka(baru)} baru tersimpan`);
+        if (!terbaru && Number.isFinite(tambah)) {
+          setProgres({ terambil: baru, sasaran: Math.max(tambah, baru), sisaDetik: sisaWaktu(baru, tambah, mulai) });
+        }
+        if (isi.selesai || (!terbaru && baru >= tambah)) break;
+      }
+      setPilihan(id);
     });
   }
 
@@ -231,19 +213,29 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
         terhapus = Math.min(awal, terhapus + 5000);
         if (awal) setProgres({ terambil: terhapus, sasaran: awal, sisaDetik: sisaWaktu(terhapus, awal, mulai) });
       }
-      if (id === pilihan) {
-        setData([]);
-        setPilihan(undefined);
-      }
+      await hapusCache(id).catch(() => {});
+      if (id === pilihan) setPilihan(undefined);
     });
   }
 
-  const terpilih = daftar.find((d) => d.id === pilihan);
+  // Data tujuan: yang dipilih sendiri, kalau belum dipilih dicocokkan dari link.
+  const app = namaData(link.trim()).nama;
+  const cocok = link.trim() ? daftar.find((d) => d.sumber && namaData(d.sumber).nama === app) : undefined;
+  const ada = daftar.find((d) => d.id === (tujuan ?? cocok?.id));
+  // Data tanpa posisi lanjutan (mis. dari file) hanya bisa ditambah ulasan terbaru, supaya tidak memeriksa dari awal.
+  const bisaLama = !ada || !ada.tersimpan || Boolean(ada.token);
+  const terbaru = Boolean(ada?.tersimpan) && (!bisaLama || Boolean(ada?.batas) || arah === "terbaru");
 
-  // Data cleansing yang sudah dimuat jadi usang kalau pilihan atau isinya berubah.
-  function buka(id: number) {
-    setPilihan(id);
-    setData([]);
+  function isiForm(p: Pengambilan) {
+    setMetode("link");
+    setTujuan(p.id);
+    setLink(p.sumber ?? "");
+    setSemua(false);
+    // tunggu form tampil dulu
+    setTimeout(() => {
+      kolomLink.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      kolomLink.current?.focus();
+    });
   }
 
   return (
@@ -298,28 +290,49 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
             </label>
           ) : (
             <form
-              action={(form) => {
-                const link = String(form.get("link")).trim();
-                // Kalau aplikasinya sudah ada di database, lanjutkan dari posisi terakhir.
-                const app = namaData(link).nama;
-                const ada = daftar.find((d) => !d.link.startsWith("file:") && namaData(d.link).nama === app);
-                const sudah = ada?.tersimpan ?? 0;
-                ambilLink(link, semua ? Infinity : sudah + (Number(form.get("jumlah")) || 1000), ada?.token ?? null, sudah);
-              }}
+              action={() => ambilLink(link.trim(), ada?.id ?? 0, terbaru, semua ? Infinity : Number(jumlah) || 1000)}
               className="flex flex-wrap items-end gap-3"
             >
               <label className="min-w-64 flex-1 text-sm">
                 Link Google Play atau App Store
-                <input name="link" type="url" required placeholder="https://play.google.com/store/apps/details?id=com.telkomsel.telkomselcm" className={`${isian} mt-1 w-full`} />
+                <input ref={kolomLink} type="url" required value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=com.telkomsel.telkomselcm" className={`${isian} mt-1 w-full`} />
               </label>
               <label className="text-sm">
-                Jumlah ulasan baru
-                <input name="jumlah" type="number" min={1} defaultValue={1000} disabled={semua} className={`${isian} mt-1 block w-36 disabled:bg-neutral-100`} />
+                Simpan ke
+                <select value={ada?.id ?? 0} onChange={(e) => setTujuan(Number(e.target.value))} className={`${isian} mt-1 block max-w-64`}>
+                  <option value={0}>Data baru</option>
+                  {daftar.map((d) => <option key={d.id} value={d.id}>{namaData(d.link).nama}</option>)}
+                </select>
               </label>
-              <label className="flex items-center gap-2 py-2 text-sm">
-                <input type="checkbox" checked={semua} onChange={(e) => setSemua(e.target.checked)} /> Semua
-              </label>
+              {Boolean(ada?.tersimpan) && (
+                <label className="text-sm">
+                  Yang diambil
+                  <select value={terbaru ? "terbaru" : "lama"} disabled={!bisaLama || Boolean(ada?.batas)} onChange={(e) => setArah(e.target.value as "terbaru" | "lama")} className={`${isian} mt-1 block disabled:bg-neutral-100`}>
+                    <option value="terbaru">Ulasan terbaru</option>
+                    <option value="lama">Lanjutan ulasan lama</option>
+                  </select>
+                </label>
+              )}
+              {!terbaru && (
+                <>
+                  <label className="text-sm">
+                    Jumlah ulasan baru
+                    <input type="number" min={1} value={jumlah} onChange={(e) => setJumlah(e.target.value)} disabled={semua} className={`${isian} mt-1 block w-36 disabled:bg-neutral-100`} />
+                  </label>
+                  <label className="flex items-center gap-2 py-2 text-sm">
+                    <input type="checkbox" checked={semua} onChange={(e) => setSemua(e.target.checked)} /> Semua
+                  </label>
+                </>
+              )}
               <button className={tombol} disabled={sibuk}>Ambil ulasan</button>
+              {ada && (
+                <p className="w-full rounded-lg bg-neutral-100 p-3 text-sm text-neutral-700">
+                  Sekarang <b>{angka(ada.tersimpan)}</b> ulasan di database{ada.total ? ` dari ±${angka(ada.total)} di toko` : ""}.{" "}
+                  {terbaru
+                    ? "Hanya ulasan yang lebih baru dari data ini yang diambil, tanpa memeriksa ulang yang lama."
+                    : "Dilanjutkan dari posisi terakhir."}
+                </p>
+              )}
             </form>
           )}
 
@@ -341,51 +354,21 @@ export function Impor({ onData, onTotal }: { onData: (data: Baris[]) => void; on
 
           <ul className="grid gap-2 lg:grid-cols-2">
             {daftar.map((p) => (
-              <li key={p.id} className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm ${pilihan === p.id ? "border-neutral-800" : "border-neutral-200"}`}>
+              <li key={p.id} className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm ${terpilih?.id === p.id ? "border-neutral-800" : "border-neutral-200"}`}>
                 <span className="min-w-0 flex-1 break-all" title={p.link}>
                   <span className="block text-xs text-neutral-500">{namaData(p.link).jenis}</span>
                   <b className="font-medium">{namaData(p.link).nama}</b>
                   <span className="block text-xs text-neutral-500">
-                    ±{angka(p.tersimpan)} ulasan di database{p.total ? ` · toko: ±${angka(p.total)}` : ""}
+                    {angka(p.tersimpan)} ulasan di database{p.total ? ` · toko: ±${angka(p.total)}` : ""}
                   </span>
                 </span>
-                {!p.link.startsWith("file:") && (
-                  <button
-                    type="button"
-                    className={kecil}
-                    disabled={sibuk}
-                    onClick={() => {
-                      const tambah = Number(prompt("Tambah berapa ulasan baru?", "100000"));
-                      if (tambah > 0) ambilLink(p.link, p.tersimpan + tambah, p.token, p.tersimpan);
-                    }}
-                  >
-                    Tambah ulasan
-                  </button>
-                )}
-                <button type="button" className={kecil} disabled={sibuk} onClick={() => buka(p.id)}>Lihat</button>
+                <button type="button" className={kecil} disabled={sibuk} onClick={() => isiForm(p)}>Tambah ulasan</button>
+                <button type="button" className={kecil} disabled={sibuk} onClick={() => setPilihan(p.id)}>Lihat</button>
                 <button type="button" className={`${kecil} text-red-600`} disabled={sibuk} onClick={() => hapusData(p.id)}>Hapus</button>
               </li>
             ))}
           </ul>
-
-          {terpilih && (
-            <>
-              <TabelData key={`${terpilih.id}-${terpilih.tersimpan}`} id={terpilih.id} total={terpilih.tersimpan} />
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3 text-sm">
-                <span>
-                  {data.length
-                    ? `${angka(data.length)} baris sudah dimuat untuk cleansing.`
-                    : `Untuk cleansing, data perlu dimuat dulu (maksimal ${angka(MAKS_TAMPIL)} baris).`}
-                </span>
-                <span className="flex gap-2">
-                  {data.length > 0 && <button type="button" className={kecil} onClick={() => unduh(data, "data_mentah.csv")}>Unduh CSV</button>}
-                  <button type="button" className={tombol} disabled={sibuk} onClick={() => kerjakan("Memuat data untuk cleansing", (signal) => muatBaris(terpilih.id, signal))}>
-                    Muat untuk cleansing
-                  </button>
-                </span>
-              </div>
-            </>
-          )}
+          {terpilih && <TabelData key={`${terpilih.id}-${terpilih.tersimpan}`} id={terpilih.id} total={terpilih.tersimpan} />}
         </>
       )}
     </section>
