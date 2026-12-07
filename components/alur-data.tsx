@@ -112,7 +112,7 @@ export function AlurData() {
         setGalat(data.pesan);
         setMenghitung(false);
         setMenyiapkan(false);
-      } else {
+      } else if (data.tipe === "berkas") {
         const href = URL.createObjectURL(data.isi);
         Object.assign(document.createElement("a"), { href, download: data.nama }).click();
         // beri waktu browser mulai mengunduh file besar

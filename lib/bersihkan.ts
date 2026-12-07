@@ -21,7 +21,7 @@ export const ATURAN_AWAL: Aturan = {
   hapusKosong: true,
   hapusTanpaHuruf: true,
   hapusDuplikat: true,
-  stemming: true,
+  stemming: false, // memotong imbuhan sering menggeser arti (pengguna → guna); bisa dicentang di halaman
   kataDibuang: [],
   pilihanDibuang: [],
   kamus: "gk:tidak ga:tidak gak:tidak nggak:tidak ngga:tidak tdk:tidak yg:yang dgn:dengan utk:untuk udh:sudah udah:sudah blm:belum bgt:banget apk:aplikasi app:aplikasi kouta:kuota quota:kuota lemot:lambat lelet:lambat eror:error pls:pulsa tp:tapi klo:kalau kalo:kalau trs:terus sy:saya gw:saya gue:saya sdh:sudah blom:belum jg:juga aja:saja krn:karena tpi:tapi skrg:sekarang bsa:bisa msk:masuk"
