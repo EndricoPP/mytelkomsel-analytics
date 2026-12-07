@@ -1,6 +1,8 @@
 // Web Worker: menyimpan seluruh baris dan menjalankan cleansing di luar thread halaman, supaya tidak macet.
 import Papa from "papaparse";
 import { ATURAN_AWAL, cleansing, emojiBaru, pertimbangan, praproses, saranSingkatan, type Aturan, type Baris } from "@/lib/bersihkan";
+import { hitungKategori, type Atur, type HasilKategori } from "@/lib/kategori";
+import { periksaKualitas, type Kualitas } from "@/lib/kualitas";
 import { ambilCache, ambilPotongan, hapusCache, simpanCache, simpanPotongan } from "@/lib/simpanan";
 
 export type Jenis = "mentah" | "bersih" | "praproses";
@@ -12,6 +14,8 @@ export type Perintah =
   | { tipe: "proses"; kunci: string }
   | { tipe: "halaman"; nomor: number }
   | { tipe: "contoh" }
+  | { tipe: "kualitas" }
+  | { tipe: "kategori"; atur: Atur }
   | { tipe: "halamanBersih"; nomor: number };
 
 export type Halaman = { sebelum: string; sesudah: string }[];
@@ -42,6 +46,8 @@ export type Kabar =
   | { tipe: "profil"; kunci: string; profil: Profil }
   | { tipe: "halaman"; nomor: number; baris: Halaman }
   | { tipe: "halamanBersih"; nomor: number; baris: Baris[] }
+  | { tipe: "kualitas"; kualitas: Kualitas }
+  | { tipe: "kategori"; hasil: HasilKategori }
   | { tipe: "galat"; pesan: string };
 
 // Import mewajibkan kolom ini, jadi yang dibersihkan selalu teks ulasan.
@@ -246,6 +252,10 @@ onmessage = ({ data }: MessageEvent<Perintah>) => {
     } else if (data.tipe === "halamanBersih") {
       const isi = terakhir?.bersih.slice(data.nomor * PER_HALAMAN, (data.nomor + 1) * PER_HALAMAN) ?? [];
       kirim({ tipe: "halamanBersih", nomor: data.nomor, baris: isi });
+    } else if (data.tipe === "kualitas") {
+      kirim({ tipe: "kualitas", kualitas: periksaKualitas(baris, siapkan().pakai) });
+    } else if (data.tipe === "kategori") {
+      if (lengkap) kirim({ tipe: "kategori", hasil: hitungKategori(baris, siapkan().pakai, data.atur) });
     } else if (data.tipe === "contoh") {
       gantiContoh();
     } else if (data.tipe === "proses") {
