@@ -1,13 +1,12 @@
 "use client";
 
-import { BrainCircuit, Database, LayoutDashboard, Lightbulb, Server, ShieldCheck, Tags } from "lucide-react";
+import { BrainCircuit, Database, LayoutDashboard, Lightbulb, Server, Tags } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 export const menu = [
   ["/", "Dashboard", LayoutDashboard],
   ["/sumber-data", "Sumber Data", Database],
-  ["/kualitas-data", "Kualitas Data", ShieldCheck],
   ["/kategori", "Kategori Keluhan", Tags],
   ["/pemodelan", "Klasifikasi", BrainCircuit],
   ["/insight", "Insight", Lightbulb],

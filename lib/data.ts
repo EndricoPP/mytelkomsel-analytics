@@ -26,20 +26,6 @@ export const versi = [
   { label: "6.8.0", nilai: 33_750 },
 ];
 
-// [dimensi, aturan, % mentah, % bersih]
-export const kualitas: [string, string, number, number][] = [
-  ["Completeness", "Teks ulasan tidak kosong", 100, 100],
-  ["Completeness", "Versi aplikasi terisi", 81.23, 78.89],
-  ["Validity", "Rating 1 sampai 5", 100, 100],
-  ["Validity", "Tanggal valid", 100, 100],
-  ["Validity", "Teks mengandung huruf", 98.83, 100],
-  ["Consistency", "Format versi seragam", 95.61, 96.38],
-  ["Uniqueness", "review_id unik", 100, 100],
-  ["Uniqueness", "Teks ulasan unik", 67.15, 100],
-  ["Accuracy", "Perkiraan berbahasa Indonesia (sampel)", 91.09, 91.13],
-  ["Timeliness", "Ulasan 2 tahun terakhir", 32.41, 38.44],
-];
-
 // Saran otomatis berbasis kata kunci, BELUM diverifikasi manusia.
 export const labelSaran = [
   { label: "Performa Aplikasi", nilai: 74_432 },

@@ -19,18 +19,21 @@ function Emoji({ emoji, arti }: { emoji: string; arti: string }) {
 }
 
 // Hasil preprocessing berbentuk "sinyal 😡 marah": emoji diikuti artinya.
-function Sesudah({ teks, emoji }: { teks: string; emoji: Map<string, string> }) {
+export function TeksPraproses({ teks, emoji, sorot }: { teks: string; emoji: [string, string][]; sorot?: string | string[] }) {
   const kata = teks.split(" ");
+  const peta = new Map(emoji);
+  const sasaran = new Set((Array.isArray(sorot) ? sorot : sorot ? [sorot] : []).map((x) => x.toLocaleLowerCase("id-ID")));
   return kata.map((k, i) => {
-    const arti = emoji.get(k);
+    const arti = peta.get(k);
     if (arti) return <span key={i}><Emoji emoji={k} arti={arti} /> </span>;
     // kata arti yang menempel di belakang emoji disembunyikan
-    return emoji.get(kata[i - 1]) === k ? null : `${k} `;
+    if (peta.get(kata[i - 1]) === k) return null;
+    if (sasaran.has(k.toLocaleLowerCase("id-ID"))) return <mark key={i} className="rounded bg-amber-200 px-0.5 text-neutral-900">{k} </mark>;
+    return `${k} `;
   });
 }
 
 export function TabelBanding({ baris, emoji, mulai }: { baris: Halaman; emoji: [string, string][]; mulai?: number }) {
-  const peta = new Map(emoji);
   return (
     <div className="overflow-x-auto rounded-lg border border-neutral-200">
       <table className="w-full table-fixed text-left text-xs">
@@ -47,7 +50,7 @@ export function TabelBanding({ baris, emoji, mulai }: { baris: Halaman; emoji: [
               {mulai !== undefined && <td className="px-3 py-2 align-top tabular-nums text-neutral-500">{angka(mulai + i + 1)}</td>}
               <td className="px-3 py-2 align-top wrap-break-word">{b.sebelum}</td>
               <td className="px-3 py-2 align-top leading-5 wrap-break-word">
-                <Sesudah teks={b.sesudah} emoji={peta} />
+                <TeksPraproses teks={b.sesudah} emoji={emoji} />
               </td>
             </tr>
           ))}
