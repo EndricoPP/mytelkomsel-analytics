@@ -42,3 +42,4 @@ next-env.d.ts
 
 # skill dan catatan lokal Claude Code
 /.claude/
+/.agents/
