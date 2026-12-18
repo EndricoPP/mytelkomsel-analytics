@@ -10,9 +10,22 @@ import type { Kabar, Perintah } from "@/lib/pekerja";
 import type { Pengambilan } from "@/lib/ulasan";
 
 const KUNCI = "kategori-keluhan";
+const KUNCI_MODEL = "model-latihan-otomatis";
 const kecil = "cursor-pointer rounded-md border border-neutral-300 px-2.5 py-1 text-xs";
 const PER_HALAMAN_KATEGORI = 20;
 const isian = "rounded-md border border-neutral-300 px-2 py-1.5 text-sm";
+
+function simpanModelTerakhir(hasil: HasilKategori, atur: Atur) {
+  try {
+    const aturanPraproses: Aturan = { ...ATURAN_AWAL, ...JSON.parse(localStorage.getItem("aturan-cleansing") ?? "{}"), kolom: "ulasan" };
+    localStorage.setItem(KUNCI_MODEL, JSON.stringify({
+      kategori: atur.daftar.filter((k) => k.aktif).map((k) => k.nama),
+      dataLabelOtomatis: hasil.dataLatihModel,
+      totalDataLabelOtomatis: hasil.totalDataLatihModel,
+      aturanPraproses,
+    }));
+  } catch {}
+}
 
 export function KategoriKeluhan() {
   const [atur, setAtur] = useState<Atur>();
@@ -65,7 +78,10 @@ export function KategoriKeluhan() {
           setHalamanDiminta({});
           halamanDimintaRef.current = {};
           setSaranKunci(kunciHasilDiminta.current);
-          if (manualDiminta.current) setHasilKunci(kunciHasilDiminta.current);
+          if (manualDiminta.current) {
+            setHasilKunci(kunciHasilDiminta.current);
+            simpanModelTerakhir(kabar.hasil, aturTerbaru.current ?? ATUR_AWAL);
+          }
           manualDiminta.current = false;
           setMenghitung(false);
           if (tampilanTerbaru.current === "kalimat" && aturTerbaru.current) {
@@ -113,7 +129,7 @@ export function KategoriKeluhan() {
 
   // Siapkan contoh dan saran label secara otomatis; klasifikasi final tetap menunggu tombol.
   useEffect(() => {
-    if (!siap || !atur || !kunci || saranKunci === kunci) return;
+    if (!siap || !atur || !kunci || saranKunci === kunci || (manualDiminta.current && kunciHasilDiminta.current === kunci)) return;
     kunciHasilDiminta.current = kunci;
     manualDiminta.current = false;
     pekerja.current?.postMessage({ tipe: "kategori", atur } satisfies Perintah);
@@ -357,13 +373,19 @@ export function KategoriKeluhan() {
             className="shrink-0 cursor-pointer rounded-lg bg-neutral-800 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => {
               if (!atur || !kunci) return;
+              if (saranKunci === kunci && hasil) {
+                setHasilKunci(kunci);
+                simpanModelTerakhir(hasil, atur);
+                return;
+              }
+              const sedangDihitung = kunciHasilDiminta.current === kunci;
               kunciHasilDiminta.current = kunci;
               manualDiminta.current = true;
               setMenghitung(true);
-              pekerja.current?.postMessage({ tipe: "kategori", atur } satisfies Perintah);
+              if (!sedangDihitung) pekerja.current?.postMessage({ tipe: "kategori", atur } satisfies Perintah);
             }}
           >
-            {menghitung ? "Mengelompokkan..." : "Eksekusi pengelompokan"}
+            {menghitung ? "Mengelompokkan..." : saranSiap && !hasilDieksekusi ? "Simpan data untuk klasifikasi" : "Eksekusi pengelompokan"}
           </button>
         </div>
       </Kartu>

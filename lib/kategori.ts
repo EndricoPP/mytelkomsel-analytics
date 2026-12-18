@@ -15,6 +15,8 @@ export type HasilKategori = {
   contohSaran: Record<string, string[]>;
   kataPerKategori: Record<string, [string, number][]>;
   alasanSaran: Record<string, { kata: [string, number][]; kategori: [string, number, string[]][] }>;
+  dataLatihModel: { teks: string; label: string }[];
+  totalDataLatihModel: number;
 };
 
 export type BarisPraproses = { review_id: string; rating: number | null; sebelum: string; sesudah: string };
@@ -41,6 +43,7 @@ export const ATUR_AWAL: Atur = {
 // Kata yang terlalu umum untuk menandai satu jenis keluhan.
 const UMUM = new Set("tidak bisa sudah ada jadi mau karena sama lagi malah banget terus sangat padahal tolong mohon kenapa makin tapi kalau belum aplikasi telkomsel nya saya aku mytelkomsel apa buat bagus baik lebih selalu masih hanya harus setiap sekarang jelek parah kecewa gimana dulu semakin udah kok".split(" "));
 const PER_SARAN = 50_000; // cukup untuk melihat kata yang sering, tanpa menghabiskan memori
+const MAKS_DATA_LATIH_PER_KATEGORI = 100;
 
 type KategoriSiap = { nama: string; kata: string[] };
 
@@ -97,6 +100,8 @@ export function hitungKategori(data: BarisPraproses[], aturan: Aturan, atur: Atu
   const contohSaran: Record<string, string[]> = {};
   const kataPerKategori: Record<string, Map<string, number>> = {};
   const indeksUlasan: Record<string, number[]> = {};
+  const dataLatihModel = new Map<string, { teks: string; label: string }[]>();
+  const totalDataLatih = new Map<string, number>();
   const relasiKata: Record<string, Map<string, number>> = {};
   const relasiKategori: Record<string, Map<string, { jumlah: number; bukti: Map<string, number> }>> = {};
 
@@ -110,6 +115,18 @@ export function hitungKategori(data: BarisPraproses[], aturan: Aturan, atur: Atu
     const pilihan = klasifikasikan(teks, aktif);
     const id = b.review_id;
     const nama = pilihan || PERLU_DICEK;
+    if (pilihan) {
+      const total = (totalDataLatih.get(pilihan) ?? 0) + 1;
+      totalDataLatih.set(pilihan, total);
+      const sampel = dataLatihModel.get(pilihan) ?? [];
+      if (sampel.length < MAKS_DATA_LATIH_PER_KATEGORI) {
+        sampel.push({ teks: b.sesudah, label: pilihan });
+        dataLatihModel.set(pilihan, sampel);
+      } else {
+        const posisi = Math.floor(Math.random() * total);
+        if (posisi < MAKS_DATA_LATIH_PER_KATEGORI) sampel[posisi] = { teks: b.sesudah, label: pilihan };
+      }
+    }
     if (nama === PERLU_DICEK) perluDicek++;
     else jumlah.set(nama, (jumlah.get(nama) ?? 0) + 1);
     if (!pilihan && perluDicek <= PER_SARAN) {
@@ -159,6 +176,8 @@ export function hitungKategori(data: BarisPraproses[], aturan: Aturan, atur: Atu
     saran,
     contohSaran,
     alasanSaran,
+    dataLatihModel: [...dataLatihModel.values()].flat(),
+    totalDataLatihModel: [...totalDataLatih.values()].reduce((jumlah, total) => jumlah + total, 0),
     kataPerKategori: Object.fromEntries(Object.entries(kataPerKategori).map(([nama, kata]) => [nama, [...kata].sort((a, b) => b[1] - a[1]).slice(0, 25)])),
     bersih: data.length,
     keluhan,
