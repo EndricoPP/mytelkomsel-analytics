@@ -1,30 +1,19 @@
-import { Batang, Judul, Kartu, Tabel } from "@/components/ui";
-import { labelSaran } from "@/lib/data";
+import { Judul, Kartu } from "@/components/ui";
+import { ModelHalaman } from "@/components/model-halaman";
 
 export default function Model() {
   return (
     <>
-      <Judul judul="Klasifikasi" ket="Pelabelan dan evaluasi model" />
-      <Kartu judul="Pra-pelabelan otomatis (kata kunci, belum diverifikasi)">
-        <Batang data={labelSaran} />
-        <p className="mt-3 text-sm text-zinc-500">Dari sampel yang diekspor ke Excel, label perlu diverifikasi manual (minimal 50 contoh per label) sebelum model dilatih.</p>
+      <Judul judul="Klasifikasi" ket="Klasifikasi ulasan dengan TF-IDF, SVM, dan Random Forest" />
+      <Kartu judul="Alur klasifikasi">
+        <p className="mb-3 text-sm text-zinc-600">Klasifikasi menggunakan data berlabel yang disiapkan di Kategori Keluhan. Model mempelajari contoh tersebut, lalu memberi prediksi untuk ulasan baru.</p>
+        <ol className="grid gap-3 text-sm text-zinc-600 md:grid-cols-3">
+          <li><b className="text-zinc-900">1. TF-IDF</b><br />Mengubah kata pada ulasan menjadi bobot fitur berdasarkan frekuensi dan tingkat keunikannya.</li>
+          <li><b className="text-zinc-900">2. SVM</b><br />Mempelajari batas pemisah antar kategori dari fitur ulasan.</li>
+          <li><b className="text-zinc-900">3. Random Forest</b><br />Menggabungkan keputusan banyak pohon untuk menentukan kategori.</li>
+        </ol>
       </Kartu>
-      <Kartu judul="Evaluasi model">
-        <Tabel
-          kepala={["Model", "Akurasi", "Precision", "Recall", "Macro-F1"]}
-          baris={[
-            ["SVM", "–", "–", "–", "–"],
-            ["Random Forest", "–", "–", "–", "–"],
-          ]}
-        />
-        <p className="mt-3 text-sm text-zinc-500">Diisi setelah model dilatih.</p>
-      </Kartu>
-      <Kartu judul="Confusion matrix (baris: aktual, kolom: prediksi)">
-        <Tabel
-          kepala={["", "Performa", "Pembelian", "Akun", "Pembayaran", "Informasi"]}
-          baris={["Performa", "Pembelian", "Akun", "Pembayaran", "Informasi"].map((k) => [k, "–", "–", "–", "–", "–"])}
-        />
-      </Kartu>
+      <ModelHalaman />
     </>
   );
 }

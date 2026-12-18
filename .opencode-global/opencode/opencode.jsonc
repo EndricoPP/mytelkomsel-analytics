@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "playwright": {
+      "type": "local",
+      "command": [
+        "C:\\laragon\\bin\\nodejs\\node-v22\\node.exe",
+        "C:\\laragon\\bin\\nodejs\\node-v22\\node_modules\\@playwright\\mcp\\cli.js"
+      ],
+      "enabled": true
+    },
+    "TalkToFigma": {
+      "type": "local",
+      "command": [
+        "C:\\laragon\\bin\\nodejs\\node-v22\\node.exe",
+        "C:\\Users\\Nyxs\\.talk-to-figma\\mcp\\node_modules\\cursor-talk-to-figma-mcp\\dist\\server.js"
+      ],
+      "enabled": true
+    }
+  }
+}

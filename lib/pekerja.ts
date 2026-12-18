@@ -56,7 +56,6 @@ export type Kabar =
 const KOLOM = "ulasan";
 const PER_PERMINTAAN = 1000;
 const PER_POTONGAN = 20_000;
-const PER_HITUNG = 50_000;
 const PER_HALAMAN = 20;
 const PER_HALAMAN_KATEGORI = 20;
 
@@ -235,7 +234,15 @@ async function ambil(url: string, signal: AbortSignal): Promise<Baris[]> {
 
 // Salinan di browser dipakai dulu; dari database hanya diambil yang belum ada.
 async function muat(asal: string, signal: AbortSignal) {
-  const status = () => kirim({ tipe: "status", id, jumlah: baris.length, selesai: lengkap });
+  let statusTerakhir = -1;
+  let waktuStatusTerakhir = 0;
+  const status = (paksa = false) => {
+    const sekarang = Date.now();
+    if (!paksa && !lengkap && baris.length - statusTerakhir < 20_000 && sekarang - waktuStatusTerakhir < 1000) return;
+    statusTerakhir = baris.length;
+    waktuStatusTerakhir = sekarang;
+    kirim({ tipe: "status", id, jumlah: baris.length, selesai: lengkap });
+  };
   let potongan = 0;
   const cache = await ambilCache(id).catch(() => undefined);
   if (cache && cache.tersimpan === versi) {
@@ -257,11 +264,9 @@ async function muat(asal: string, signal: AbortSignal) {
     lengkap = false;
     await hapusCache(id).catch(() => {});
   }
-  status();
-  hitung();
+  status(true);
 
   let tersalin = baris.length;
-  let terhitung = baris.length;
   let bisaSimpan = true;
   while (!lengkap) {
     const setelah = String(baris.at(-1)?.review_id ?? "");
@@ -281,12 +286,8 @@ async function muat(asal: string, signal: AbortSignal) {
       }
     }
     signal.throwIfAborted();
-    // hitung pertama secepatnya, lalu berkala
-    if (lengkap || terhitung === 0 || baris.length - terhitung >= PER_HITUNG) {
-      terhitung = baris.length;
-      hitung();
-    }
   }
+  hitung();
 }
 
 onmessage = ({ data }: MessageEvent<Perintah>) => {
