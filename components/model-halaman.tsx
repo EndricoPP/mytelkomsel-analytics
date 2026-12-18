@@ -66,5 +66,11 @@ export function ModelHalaman() {
     );
   }
 
-  return <Pemodelan {...model} emoji={model.aturanPraproses.emoji} />;
+  return (
+    <Pemodelan
+      {...model}
+      aturan={model.aturanPraproses}
+      emoji={model.aturanPraproses.emoji}
+    />
+  );
 }
