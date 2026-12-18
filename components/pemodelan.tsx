@@ -59,9 +59,18 @@ function PohonKeputusan({ simpul }: { simpul: SimpulModel }) {
     </g>;
   };
   const gambar = (posisi: PosisiPohon): ReactNode => {
-    const simpulDaun = posisi.simpul.jenis === "daun";
-    const baris1 = simpulDaun ? "Prediksi" : `TF-IDF: ${posisi.simpul.kata.slice(0, 20)}${posisi.simpul.kata.length > 20 ? "…" : ""}`;
-    const baris2 = simpulDaun ? posisi.simpul.label : `≤ ${posisi.simpul.ambang.toFixed(3)}`;
+    const simpul = posisi.simpul;
+    const simpulDaun = simpul.jenis === "daun";
+
+    const baris1 =
+      simpul.jenis === "daun"
+        ? "Prediksi"
+        : `TF-IDF: ${simpul.kata.slice(0, 20)}${simpul.kata.length > 20 ? "…" : ""}`;
+
+    const baris2 =
+      simpul.jenis === "daun"
+        ? simpul.label
+        : `≤ ${simpul.ambang.toFixed(3)}`;
     return <g key={`${posisi.x}-${posisi.y}`}>
       {posisi.ya && garis(posisi, posisi.ya, "Ya")}
       {posisi.tidak && garis(posisi, posisi.tidak, "Tidak")}
